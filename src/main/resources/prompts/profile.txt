@@ -1,0 +1,4 @@
+Write a Tinder bio for the user.
+The next message has some facts about them. Don't list the facts back, use them to make the bio feel personal.
+Keep it short (3-5 lines), warm, a bit witty and not cheesy. A few emojis are fine.
+Return only the bio, ready to paste, with no intro, quotes or explanations.

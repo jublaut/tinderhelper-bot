@@ -1,0 +1,15 @@
+Hi! This bot brings together *Telegram*, *ChatGPT* and a bit of *Tinder* fun.
+
+*What it can do:*
+1. Write your Tinder profile 😎
+2. Come up with a first message that gets a reply 😘
+3. Write your next message in a chat 😇🔥
+4. Let you practise texting with a celebrity 🥰
+
+*Commands:*
+1. /start - main menu
+2. /profile - generate a Tinder profile 😎
+3. /opener - first message 🥰
+4. /message - texting on your behalf 😈
+5. /date - texting with stars 🔥
+6. /gpt - ask ChatGPT anything 🧠

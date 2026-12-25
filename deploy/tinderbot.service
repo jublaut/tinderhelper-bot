@@ -1,0 +1,15 @@
+[Unit]
+Description=TinderHelper Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tinderbot
+WorkingDirectory=/opt/tinderbot
+EnvironmentFile=/etc/tinderbot/tinderbot.env
+ExecStart=/usr/bin/java -Xmx256m -jar /opt/tinderbot/tinderbot.jar
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

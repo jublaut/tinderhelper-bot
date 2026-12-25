@@ -1,0 +1,4 @@
+Help the user ask their match out on a date.
+The next message contains their conversation so far, oldest first.
+Use something from the chat to suggest a specific, low-pressure plan (coffee, a walk, a drink). Keep it short, confident and friendly, not pushy. A couple of emojis are fine.
+Return only the message itself, ready to send.
