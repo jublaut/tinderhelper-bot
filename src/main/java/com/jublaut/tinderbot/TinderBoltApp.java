@@ -1,127 +1,121 @@
 package com.jublaut.tinderbot;
 
-import com.jublaut.tinderbot.ChatGPTService;
-import com.jublaut.tinderbot.DialogMode;
-import com.jublaut.tinderbot.MultiSessionTelegramBot;
-import com.jublaut.tinderbot.UserInfo;
 import org.telegram.telegrambots.meta.TelegramBotsApi;
-import org.telegram.telegrambots.meta.api.objects.*;
+import org.telegram.telegrambots.meta.api.objects.Message;
+import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.updatesreceivers.DefaultBotSession;
 
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TinderBoltApp extends MultiSessionTelegramBot {
     public static final String TELEGRAM_BOT_NAME = "TgTinderHelper_Bot";
     public static final String TELEGRAM_BOT_TOKEN = System.getenv("TELEGRAM_BOT_TOKEN");
     public static final String OPEN_AI_TOKEN = System.getenv("OPENAI_API_KEY");
     public static final String OPEN_AI_MODEL = System.getenv("OPENAI_MODEL"); // optional, defaults to gpt-4o-mini
-    public DialogMode mode = DialogMode.MAIN;
-    private List<String> chat;
-    private UserInfo myInfo;
-    private UserInfo partnerInfo;
-    private int questionNumber;
 
-    public ChatGPTService gptService = new ChatGPTService(OPEN_AI_TOKEN, OPEN_AI_MODEL);
+    /** One session per Telegram user, so users never share mode, answers or chat history. */
+    private final Map<Long, UserSession> sessions = new ConcurrentHashMap<>();
+
+    private final ChatGPTService gptService;
 
     public TinderBoltApp() {
-        super(TELEGRAM_BOT_NAME, TELEGRAM_BOT_TOKEN);
+        this(TELEGRAM_BOT_NAME, TELEGRAM_BOT_TOKEN, new ChatGPTService(OPEN_AI_TOKEN, OPEN_AI_MODEL));
+    }
+
+    TinderBoltApp(String name, String token, ChatGPTService gptService) {
+        super(name, token);
+        this.gptService = gptService;
+    }
+
+    /** Session of the user who sent the current update. */
+    UserSession session() {
+        return sessions.computeIfAbsent(getCurrentChatId(), id -> new UserSession());
     }
 
     @Override
     public void onUpdateEventReceived(Update update) {
-
         String message = getMessageText();
+        UserSession s = session();
 
         switch (message) {
             case "/start" -> {
-                mode = DialogMode.MAIN;
+                s.mode = DialogMode.MAIN;
                 showMainMenu(
                         "Main menu", "/start",
-                        "Tinder profile generation \uD83D\uDE0E", "/profile",
-                        "Introduction message \uD83E\uDD70", "/opener",
-                        "Texting on your behalf \uD83D\uDE08", "/message",
-                        "Texting with stars \uD83D\uDD25", "/date",
-                        "Ask ChatGPT \uD83E\uDDE0", "/gpt"
+                        "Tinder profile generation 😎", "/profile",
+                        "Introduction message 🥰", "/opener",
+                        "Texting on your behalf 😈", "/message",
+                        "Texting with stars 🔥", "/date",
+                        "Ask ChatGPT 🧠", "/gpt"
                 );
 
-                String menu = loadMessage("main");
-                sendTextMessage(menu);
+                sendTextMessage(loadMessage("main"));
                 sendPhotoMessage("main");
                 return;
             }
 
             case "/gpt" -> {
-                mode = DialogMode.GPT;
-
-                String gptMessage = loadMessage("gpt");
-                sendTextMessage(gptMessage);
+                s.mode = DialogMode.GPT;
+                sendTextMessage(loadMessage("gpt"));
                 sendPhotoMessage("gpt");
                 return;
             }
 
             case "/date" -> {
-                mode = DialogMode.DATE;
+                s.mode = DialogMode.DATE;
+                s.gptHistory.clear();
 
                 sendPhotoMessage("date");
-                String dateMessage = loadMessage("date");
-
-                sendTextButtonsMessage(dateMessage,
-                        "Ariana Grande \uD83D\uDD25", "date_grande",
-                        "Margot Robbie \uD83D\uDD25\uD83D\uDD25", "date_robbie",
-                        "Zendaya \uD83D\uDD25\uD83D\uDD25\uD83D\uDD25", "date_zendaya",
-                        "Ryan Gosling \uD83D\uDE0E", "date_gosling",
-                        "Tom Hardy \uD83D\uDE0E\uD83D\uDE0E", "date_hardy");
+                sendTextButtonsMessage(loadMessage("date"),
+                        "Ariana Grande 🔥", "date_grande",
+                        "Margot Robbie 🔥🔥", "date_robbie",
+                        "Zendaya 🔥🔥🔥", "date_zendaya",
+                        "Ryan Gosling 😎", "date_gosling",
+                        "Tom Hardy 😎😎", "date_hardy");
                 return;
             }
 
             case "/message" -> {
-                mode = DialogMode.MESSAGE;
+                s.mode = DialogMode.MESSAGE;
+                s.chat = new ArrayList<>();
 
                 sendPhotoMessage("message");
-                String gptMessageHelper = loadMessage("message");
-                sendTextButtonsMessage(gptMessageHelper,
+                sendTextButtonsMessage(loadMessage("message"),
                         "Next message", "message_next",
                         "Ask for a date", "message_date");
-
-                chat = new ArrayList<>();
                 return;
             }
 
             case "/profile" -> {
-                mode = DialogMode.PROFILE;
+                s.mode = DialogMode.PROFILE;
+                s.myInfo = new UserInfo();
+                s.questionNumber = 1;
 
                 sendPhotoMessage("profile");
-                String profileMessage = loadMessage("profile");
-                sendTextMessage(profileMessage);
-
-                myInfo = new UserInfo();
-                questionNumber = 1;
+                sendTextMessage(loadMessage("profile"));
                 sendTextMessage("What is your name?");
                 return;
             }
 
             case "/opener" -> {
-                mode = DialogMode.OPENER;
+                s.mode = DialogMode.OPENER;
+                s.partnerInfo = new UserInfo();
+                s.questionNumber = 1;
 
                 sendPhotoMessage("opener");
-                String openerMessage = loadMessage("opener");
-                sendTextMessage(openerMessage);
-
-                partnerInfo = new UserInfo();
-                questionNumber = 1;
+                sendTextMessage(loadMessage("opener"));
                 sendTextMessage("What is their name?");
-
                 return;
             }
         }
 
-        switch (mode) {
+        switch (s.mode) {
             case GPT -> {
                 Message msg = sendTextMessage("Typing...");
-                String prompt = loadPrompt("gpt");
-                String answer = gptService.sendMessage(prompt, message);
+                String answer = gptService.sendMessage(loadPrompt("gpt"), message);
                 updateTextMessage(msg, answer);
             }
 
@@ -130,13 +124,17 @@ public class TinderBoltApp extends MultiSessionTelegramBot {
 
                 if (query.startsWith("date_")) {
                     sendPhotoMessage(query);
-                    String prompt = loadPrompt(query);
-                    gptService.setPrompt(prompt);
+                    gptService.startDialog(s.gptHistory, loadPrompt(query));
+                    return;
+                }
+
+                if (s.gptHistory.isEmpty()) {
+                    sendTextMessage("Pick someone from the list first 😉");
                     return;
                 }
 
                 Message msg = sendTextMessage("Typing...");
-                String answer = gptService.addMessage(message);
+                String answer = gptService.continueDialog(s.gptHistory, message);
                 updateTextMessage(msg, answer);
             }
 
@@ -144,77 +142,69 @@ public class TinderBoltApp extends MultiSessionTelegramBot {
                 String query = getCallbackQueryButtonKey();
 
                 if (query.startsWith("message_")) {
-                    String prompt = loadPrompt(query);
-                    String history = String.join("\n\n", chat);
+                    String history = String.join("\n\n", s.chat);
 
                     Message msg = sendTextMessage("Typing...");
-
-                    String answer = gptService.sendMessage(prompt, history);
+                    String answer = gptService.sendMessage(loadPrompt(query), history);
                     updateTextMessage(msg, answer);
                     return;
                 }
 
-                chat.add(message);
+                s.chat.add(message);
             }
 
             case PROFILE -> {
-                if (questionNumber <= 6) {
-                askQuestion(message, myInfo, "profile");
+                if (s.questionNumber <= 6) {
+                    askQuestion(s, message, s.myInfo, "profile");
                 }
             }
 
             case OPENER -> {
-                if (questionNumber <= 6) {
-                    askQuestion(message, partnerInfo, "opener");
+                if (s.questionNumber <= 6) {
+                    askQuestion(s, message, s.partnerInfo, "opener");
                 }
             }
         }
     }
 
-    private void askQuestion(String message, UserInfo user, String profileName) {
-        switch (questionNumber) {
+    private void askQuestion(UserSession s, String message, UserInfo user, String profileName) {
+        switch (s.questionNumber) {
             case 1 -> {
                 user.name = message;
-                questionNumber = 2;
+                s.questionNumber = 2;
                 sendTextMessage("Age:");
-                return;
             }
 
             case 2 -> {
                 user.age = message;
-                questionNumber = 3;
+                s.questionNumber = 3;
                 sendTextMessage("Location:");
-                return;
             }
 
             case 3 -> {
                 user.city = message;
-                questionNumber = 4;
+                s.questionNumber = 4;
                 sendTextMessage("Occupation:");
-                return;
             }
 
             case 4 -> {
                 user.occupation = message;
-                questionNumber = 5;
+                s.questionNumber = 5;
                 sendTextMessage("Hobby:");
-                return;
             }
 
             case 5 -> {
                 user.hobby = message;
-                questionNumber = 6;
+                s.questionNumber = 6;
                 sendTextMessage("Purpose on Tinder:");
-                return;
             }
 
             case 6 -> {
                 user.goals = message;
+                s.questionNumber = 7; // questionnaire finished
                 Message msg = sendTextMessage("Typing...");
-                String prompt = loadPrompt(profileName);
-                String answer = gptService.sendMessage(prompt, user.toString());
+                String answer = gptService.sendMessage(loadPrompt(profileName), user.toString());
                 updateTextMessage(msg, answer);
-                return;
             }
         }
     }

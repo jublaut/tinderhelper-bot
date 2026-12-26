@@ -20,7 +20,8 @@ Live bot: [@TgTinderHelper_Bot](https://t.me/TgTinderHelper_Bot)
 ## How it works
 
 - `TinderBoltApp` is the bot itself. It keeps a simple state machine (`DialogMode`) so the same text means different things in different modes, and walks the user through the questionnaires step by step.
-- `ChatGPTService` talks to the OpenAI Chat Completions API. One-off requests (profile, opener, next message) send a system prompt plus one message. Celebrity dates keep the whole conversation history so the persona stays consistent.
+- Every Telegram user gets their own `UserSession` (mode, questionnaire answers, chat history), kept in a `ConcurrentHashMap` by chat id. The first version kept this state in shared fields, so two people using the bot at once could mix up each other's answers. `TinderBoltAppTest` simulates two users talking at the same time to make sure that can't happen again.
+- `ChatGPTService` talks to the OpenAI Chat Completions API and keeps no state of its own. One-off requests (profile, opener, next message) send a system prompt plus one message. Celebrity dates pass in the user's own conversation history so the persona stays consistent.
 - Every system prompt gets an "always reply in English" rule added in code, so the bot answers in English whatever language the user writes in.
 - Prompts live in `src/main/resources/prompts`, bot texts in `src/main/resources/messages`, so you can change wording without touching code.
 - Keys come from environment variables, nothing secret is stored in the repo.
@@ -34,7 +35,7 @@ You need Java 17+, a Telegram bot token from [@BotFather](https://t.me/BotFather
 
    ```bash
    set -a; source .env; set +a
-   ./mvnw -q package
+   ./mvnw -q package        # also runs the tests
    java -jar target/tinderbot.jar
    ```
 
@@ -82,7 +83,7 @@ Only one copy of the bot can run per token. Stop any local run before deploying,
 
 ## Tech
 
-Java 17 · Maven · systemd on Oracle Cloud · [TelegramBots](https://github.com/rubenlagus/TelegramBots) · [chatgpt-java](https://github.com/PlexPt/chatgpt-java) · OpenAI API
+Java 17 · Maven · JUnit 5 · systemd on Oracle Cloud · [TelegramBots](https://github.com/rubenlagus/TelegramBots) · [chatgpt-java](https://github.com/PlexPt/chatgpt-java) · OpenAI API
 
 ## Credits
 
